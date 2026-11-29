@@ -1,0 +1,78 @@
+server:
+  port: 8098
+  shutdown: graceful
+
+spring:
+  application:
+    name: devrelay-engine
+  r2dbc:
+    url: r2dbc:postgresql://localhost:5434/devrelay
+    username: devrelay
+    password: devrelay
+    pool:
+      initial-size: 5
+      max-size: 40
+      max-idle-time: 30m
+  flyway:
+    url: jdbc:postgresql://localhost:5434/devrelay
+    user: devrelay
+    password: devrelay
+  data:
+    redis:
+      host: localhost
+      port: 6382
+  lifecycle:
+    timeout-per-shutdown-phase: 25s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  metrics:
+    tags:
+      application: devrelay-engine
+    distribution:
+      percentiles-histogram:
+        devrelay.scheduling.delay: true
+        devrelay.webhook.latency: true
+
+devrelay:
+  api-key: dev-key-123
+  public-base-url: http://localhost:8098
+  cors-origins:
+    - http://localhost:5174
+  crypto:
+    # Development key only. Override with DEVRELAY_CRYPTO_KEY (32 bytes, base64) everywhere else.
+    key: 1dKKaJZ6HbL1WKL4l2iy3Zn1QxuD4tBwpCZwIhLmXrU=
+  scheduler:
+    enabled: true
+    poll-ms: 500
+    batch: 50
+    concurrency: 200
+    lease: 30s
+    reaper-ms: 5000
+    instance-id: ""
+    drain-timeout: 20s
+  http:
+    max-connections: 500
+    pending-acquire-max: 2000
+    pending-acquire-timeout-ms: 10000
+    connect-timeout-ms: 2000
+    max-response-bytes: 1048576
+  resilience:
+    failure-rate-threshold: 50
+    sliding-window-size: 20
+    minimum-number-of-calls: 10
+    wait-in-open: 10s
+    half-open-calls: 3
+    bulkhead-max-concurrent: 100
+  limits:
+    max-steps: 20
+    max-timeout-ms: 25000
+    max-attempts: 10
+    max-backoff-ms: 3600000
+  sse:
+    heartbeat: 15s
+    replay-limit: 1000
+    snapshot-executions: 50

@@ -1,0 +1,22 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: devrelay
+
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - redis.yaml
+  - engine.yaml
+  - mock-apis.yaml
+  - ui.yaml
+  - ingress.yaml
+
+# Local images loaded with `kind load docker-image`. Point these at
+# ghcr.io/<owner>/devrelay-* to run the images published by CI instead.
+images:
+  - name: devrelay-engine
+    newTag: local
+  - name: devrelay-mock-apis
+    newTag: local
+  - name: devrelay-ui
+    newTag: local

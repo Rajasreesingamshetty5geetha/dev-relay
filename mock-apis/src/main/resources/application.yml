@@ -1,0 +1,36 @@
+server:
+  port: 8099
+
+spring:
+  application:
+    name: mock-apis
+  jackson:
+    default-property-inclusion: non_null
+    serialization:
+      write-dates-as-timestamps: false
+
+devrelay:
+  mock:
+    latency:
+      min-ms: 50
+      max-ms: 150
+    hang-ms: 60000
+    default-failure-rate: 0.5
+    allowed-origins:
+      - http://localhost:5174
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus,metrics
+  endpoint:
+    health:
+      show-details: always
+  metrics:
+    tags:
+      application: mock-apis
+
+logging:
+  level:
+    com.devrelay.mock: INFO

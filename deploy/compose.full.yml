@@ -1,0 +1,130 @@
+# Whole DevRelay stack in containers. Run from the repository root:
+#   docker compose -f deploy/compose.full.yml up -d --build
+# Uses the same host ports as the root docker-compose.yml, so stop that one first.
+
+name: devrelay-full
+
+x-engine-env: &engine-env
+  SERVER_PORT: "8098"
+  SPRING_R2DBC_URL: r2dbc:postgresql://postgres:5432/devrelay
+  SPRING_R2DBC_USERNAME: devrelay
+  SPRING_R2DBC_PASSWORD: devrelay
+  SPRING_FLYWAY_URL: jdbc:postgresql://postgres:5432/devrelay
+  SPRING_FLYWAY_USER: devrelay
+  SPRING_FLYWAY_PASSWORD: devrelay
+  SPRING_DATA_REDIS_HOST: redis
+  SPRING_DATA_REDIS_PORT: "6379"
+  DEVRELAY_API_KEY: ${DEVRELAY_API_KEY:-dev-key-123}
+  MANAGEMENT_METRICS_DISTRIBUTION_PERCENTILES_HISTOGRAM_HTTP_SERVER_REQUESTS: "true"
+  JAVA_OPTS: -XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: devrelay
+      POSTGRES_USER: devrelay
+      POSTGRES_PASSWORD: devrelay
+    ports:
+      - "5434:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U devrelay -d devrelay"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "6382:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+  mock-apis:
+    build:
+      context: ../mock-apis
+    image: devrelay-mock-apis:local
+    environment:
+      SERVER_PORT: "8099"
+    ports:
+      - "8099:8099"
+    restart: unless-stopped
+
+  engine:
+    build:
+      context: ../engine
+    image: devrelay-engine:local
+    environment:
+      <<: *engine-env
+    ports:
+      - "8098:8098"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mock-apis:
+        condition: service_started
+    stop_grace_period: 20s
+    restart: unless-stopped
+
+  ui:
+    build:
+      context: ../ui
+    image: devrelay-ui:local
+    environment:
+      # The browser runs on the host, so it reaches the APIs through the published ports.
+      DEVRELAY_API_URL: http://localhost:8098
+      DEVRELAY_API_KEY: ${DEVRELAY_API_KEY:-dev-key-123}
+      DEVRELAY_MOCK_URL: http://localhost:8099
+      # The engine runs in the compose network and calls the mocks by service name.
+      DEVRELAY_ENGINE_MOCK_URL: http://mock-apis:8099
+    ports:
+      - "5174:8080"
+    depends_on:
+      - engine
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v2.54.1
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.retention.time=7d"
+    ports:
+      - "9095:9090"
+    volumes:
+      - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://localhost:9090/-/healthy"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  grafana:
+    image: grafana/grafana:11.2.0
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: admin
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    ports:
+      - "3002:3000"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/devrelay.json:/var/lib/grafana/dashboards/devrelay.json:ro
+      - grafana:/var/lib/grafana
+    depends_on:
+      prometheus:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  pgdata:
+  grafana:
